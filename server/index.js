@@ -397,6 +397,12 @@ app.post("/api/payment/return", async (req, res) => {
   }
 });
 
+const CANDIDATE_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+];
+
 // 11. 【新功能】Gemini Chat API (Backend Stream)
 app.post("/api/chat", async (req, res) => {
   if (!ai) {
@@ -445,21 +451,44 @@ app.post("/api/chat", async (req, res) => {
       5. If the inventory is empty or the user asks about products not sold here, politely inform them we don't carry that item.
     `;
 
-    // C. 啟動 Chat Session
+    // C. 啟動 Chat Session 並依序嘗試候選模型（遇 503 / 429 / 404 自動切換備援模型）
     // 這裡我們每次建立新 Session，若要支援上下文，前端需傳入 history (Content[])
     // 為了簡單起見，我們這裡假設是一次性回答，或依賴前端傳送完整的對話 (若前端有實作)
     // 但因為本案例主要為「產品諮詢」，單輪對話 + System Prompt 通常足夠。
     // 若要支援歷史紀錄，可使用 history 參數初始化 chats.create
-    const chat = ai.chats.create({
-      model: 'gemini-3.8-flash',
-      config: {
-        systemInstruction: systemInstruction,
-      },
-      history: history || []
-    });
+    let lastError = null;
+    let result = null;
 
-    // D. 發送訊息並處理串流回應
-    const result = await chat.sendMessageStream({ message });
+    for (const modelName of CANDIDATE_MODELS) {
+      try {
+        const chat = ai.chats.create({
+          model: modelName,
+          config: {
+            systemInstruction: systemInstruction,
+          },
+          history: history || []
+        });
+
+        // D. 發送訊息並取得串流回應
+        result = await chat.sendMessageStream({ message });
+        break;
+      } catch (err) {
+        lastError = err;
+        const status = err?.status || err?.code;
+        const isRetryable = status === 503 || status === 429 || status === 404;
+        console.warn(
+          `⚠️ 模型 ${modelName} 呼叫失敗 (${status || err.message})`,
+          isRetryable ? "-> 嘗試下一個備援模型" : "-> 停止重試"
+        );
+        if (!isRetryable) {
+          throw err;
+        }
+      }
+    }
+
+    if (!result) {
+      throw lastError;
+    }
 
     // 設定 Headers 支援串流
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
