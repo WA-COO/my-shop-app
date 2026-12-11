@@ -9,6 +9,7 @@ const fs = require("fs");
 const { GoogleGenAI } = require("@google/genai"); // Import Gemini SDK
 const jwt = require("jsonwebtoken");
 const verifyToken = require("./middleware/auth");
+const verifyAdmin = require("./middleware/verifyAdmin");
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev_secret_key_12345";
 
@@ -128,6 +129,7 @@ app.post("/api/login", async (req, res) => {
         email: user.email,
         profile: user.profile,
         coupons: user.coupons,
+        role: user.role,
       },
     });
   } catch (error) {
@@ -171,6 +173,7 @@ app.post("/api/register", async (req, res) => {
         name: newUser.name,
         email: newUser.email,
         coupons: [],
+        role: newUser.role,
       },
     });
   } catch (error) {
@@ -215,6 +218,7 @@ app.put("/api/users/profile", verifyToken, async (req, res) => {
         email: user.email,
         profile: user.profile,
         coupons: user.coupons,
+        role: user.role,
       },
     });
   } catch (error) {
@@ -447,7 +451,7 @@ app.post("/api/chat", async (req, res) => {
     // 但因為本案例主要為「產品諮詢」，單輪對話 + System Prompt 通常足夠。
     // 若要支援歷史紀錄，可使用 history 參數初始化 chats.create
     const chat = ai.chats.create({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.8-flash',
       config: {
         systemInstruction: systemInstruction,
       },
@@ -500,5 +504,60 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(`後端伺服器運作中: http://0.0.0.0:${PORT}`);
   });
 }
+
+// ==========================================
+// 🛡️ 管理後台 API (Admin Routes)
+// ==========================================
+
+// 取得所有訂單 (管理員)
+app.get("/api/admin/orders", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const orders = await Order.find().sort({ date: -1 });
+    res.json(orders);
+  } catch (error) {
+    res.status(500).json({ message: "取得訂單失敗" });
+  }
+});
+
+// 更新訂單狀態 (管理員)
+app.patch("/api/admin/orders/:orderId", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const { status } = req.body;
+    const order = await Order.findOneAndUpdate(
+      { orderId: req.params.orderId },
+      { status },
+      { new: true }
+    );
+    if (!order) return res.status(404).json({ message: "找不到訂單" });
+    res.json(order);
+  } catch (error) {
+    res.status(500).json({ message: "更新訂單失敗" });
+  }
+});
+
+// 更新商品資訊 (管理員)
+app.patch("/api/admin/products/:id", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const product = await Product.findOneAndUpdate(
+      { id: req.params.id },
+      req.body,
+      { new: true }
+    );
+    if (!product) return res.status(404).json({ message: "找不到商品" });
+    res.json(product);
+  } catch (error) {
+    res.status(500).json({ message: "更新商品失敗" });
+  }
+});
+
+// 取得所有使用者 (管理員)
+app.get("/api/admin/users", verifyToken, verifyAdmin, async (req, res) => {
+  try {
+    const users = await User.find({}, '-password'); // 不回傳密碼
+    res.json(users);
+  } catch (error) {
+    res.status(500).json({ message: "取得使用者失敗" });
+  }
+});
 
 module.exports = app;
