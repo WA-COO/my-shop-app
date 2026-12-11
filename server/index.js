@@ -9,7 +9,7 @@ const fs = require("fs");
 const { GoogleGenAI } = require("@google/genai"); // Import Gemini SDK
 const jwt = require("jsonwebtoken");
 const verifyToken = require("./middleware/auth");
-const verifyAdmin = require("./middleware/verifyAdmin");
+// const verifyAdmin = require("./middleware/verifyAdmin");
 
 const JWT_SECRET = process.env.JWT_SECRET || "dev_secret_key_12345";
 
@@ -129,7 +129,7 @@ app.post("/api/login", async (req, res) => {
         email: user.email,
         profile: user.profile,
         coupons: user.coupons,
-        role: user.role,
+        // role: user.role,
       },
     });
   } catch (error) {
@@ -173,7 +173,7 @@ app.post("/api/register", async (req, res) => {
         name: newUser.name,
         email: newUser.email,
         coupons: [],
-        role: newUser.role,
+        // role: newUser.role,
       },
     });
   } catch (error) {
@@ -218,7 +218,7 @@ app.put("/api/users/profile", verifyToken, async (req, res) => {
         email: user.email,
         profile: user.profile,
         coupons: user.coupons,
-        role: user.role,
+        // role: user.role,
       },
     });
   } catch (error) {
@@ -505,6 +505,7 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
+/*
 // ==========================================
 // 🛡️ 管理後台 API (Admin Routes)
 // ==========================================
@@ -559,5 +560,6 @@ app.get("/api/admin/users", verifyToken, verifyAdmin, async (req, res) => {
     res.status(500).json({ message: "取得使用者失敗" });
   }
 });
+*/
 
 module.exports = app;
